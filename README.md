@@ -116,7 +116,7 @@ curl -X GET "http://127.0.0.1:8000/api/v1/plugins/"
 cd frontend
 nvm use
 node -v
-> v22.12.x or later
+> v26.x.x or later
 
 npm install
 ```
@@ -150,11 +150,11 @@ Selecting a plugin will display the plugin parameters on the right side.
 
 #### Node2 : with_duckdb
 * Source File Path : ../test/data/Step1/device_data.csv
-* Output File Path : ../test/data/Step3/run_pipeline_gui.parquet
+* Output File Path : ../test/data/Step3/run_pipeline_gui.csv
 * SQL    File Path : ../test/data/Step2/step2_with_duckdb.sql
 
 #### Node3 : with_jinja2
-* Source File Path : ../test/data/Step3/run_pipeline_gui.parquet
+* Source File Path : ../test/data/Step3/run_pipeline_gui.csv
 * Output File Path : ../test/data/Step5/run_pipeline_gui.json
 * j2     File Path : ../test/data/Step4/step4.j2
 

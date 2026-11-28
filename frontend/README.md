@@ -4,7 +4,7 @@ React/Vite と Electron で動作するパイプラインエディターです�
 
 ## Prerequisites
 
-- Node.js 22.12以降
+- Node.js 26以降
 - npm
 - `http://127.0.0.1:8000` で起動したETL Pipeline Builderバックエンド
 

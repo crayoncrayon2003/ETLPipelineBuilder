@@ -5,7 +5,7 @@
   "description": "Desktop pipeline editor for ETL Pipeline Builder",
   "author": "ETL Pipeline Builder contributors",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26.0.0"
   },
   "type": "module",
   "main": "electron/main.cjs",
@@ -50,8 +50,8 @@
     "@vitejs/plugin-react": "^4.7.0",
     "axios": "^1.11.0",
     "concurrently": "^9.2.1",
-    "electron": "^41.7.1",
-    "electron-builder": "^26.0.12",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
