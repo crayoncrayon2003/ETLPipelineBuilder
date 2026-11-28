@@ -4,9 +4,9 @@ import pandas as pd
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock, call
-from core.infrastructure.storage_adapter import StorageAdapter, storage_adapter
-from core.infrastructure.storage_path_utils import is_local_path, is_remote_path
-from core.data_container.formats import SupportedFormats
+from etlbuilder.core.infrastructure.storage_adapter import StorageAdapter, storage_adapter
+from etlbuilder.core.infrastructure.storage_path_utils import is_local_path, is_remote_path
+from etlbuilder.core.data_container.formats import SupportedFormats
 
 
 class TestStorageAdapter:
@@ -964,13 +964,13 @@ class TestStorageAdapter:
     def test_s3fs_is_not_imported_at_module_level(self):
         """s3fsがモジュールレベルでimportされていないことを確認
         Windows環境でs3fs未インストール時のクラッシュ防止"""
-        import core.infrastructure.storage_adapter as mod
+        import etlbuilder.core.infrastructure.storage_adapter as mod
         assert "s3fs" not in dir(mod) or not hasattr(mod, "s3fs")
 
     def test_botocore_is_not_imported_at_module_level(self):
         """botocore.exceptionsがモジュールレベルでimportされていないことを確認
         Windows環境でboto3未インストール時のクラッシュ防止"""
-        import core.infrastructure.storage_adapter as mod
+        import etlbuilder.core.infrastructure.storage_adapter as mod
         assert not hasattr(mod, "botocore")
 
     def test_s3fs_lazy_import_in_read_text(self, sa):
@@ -1060,6 +1060,223 @@ class TestStorageAdapter:
         result = sa.read_df(str(file_path))
         assert list(result.columns) == ["col1", "col2"]
         assert len(result) == 0
+
+
+class TestStorageAdapterHttp:
+    """http(s):// は読み込みのみ対応する"""
+
+    @pytest.fixture
+    def sa(self):
+        return StorageAdapter()
+
+    @patch("requests.get")
+    def test_read_bytes_from_http(self, mock_get, sa):
+        response = MagicMock()
+        response.content = b"\x00remote"
+        mock_get.return_value = response
+        assert sa.read_bytes("https://example.test/data.bin") == b"\x00remote"
+        mock_get.assert_called_once_with("https://example.test/data.bin", timeout=60)
+        response.raise_for_status.assert_called_once_with()
+
+    @patch("requests.get")
+    def test_read_bytes_http_error_propagates(self, mock_get, sa):
+        mock_get.return_value.raise_for_status.side_effect = RuntimeError("404")
+        with pytest.raises(RuntimeError, match="404"):
+            sa.read_bytes("http://example.test/missing")
+
+    @pytest.mark.parametrize("call", [
+        lambda sa, p: sa.write_text("x", p),
+        lambda sa, p: sa.write_bytes(b"x", p),
+        lambda sa, p: sa.exists(p),
+        lambda sa, p: sa.delete(p),
+        lambda sa, p: sa.list_files(p),
+        lambda sa, p: sa.mkdir(p),
+    ])
+    @pytest.mark.parametrize("path", ["http://example.test/a.txt", "https://example.test/a.txt"])
+    def test_other_operations_rejected(self, sa, call, path):
+        with pytest.raises(ValueError, match="read-only"):
+            call(sa, path)
+
+
+class TestStorageAdapterMemory:
+    """memory:// パスを StorageAdapter 経由で扱う"""
+
+    @pytest.fixture
+    def sa(self):
+        return StorageAdapter()
+
+    @pytest.fixture
+    def sample_df(self):
+        return pd.DataFrame({"col1": [1, 2], "col2": ["a", "b"]})
+
+    # =========================================================
+    # バックエンドの選択と正規化
+    # =========================================================
+
+    def test_memory_path_uses_memory_backend(self, sa):
+        assert sa._get_backend("memory://run/x.csv") is sa._memory
+
+    def test_memory_path_not_normalized(self, sa):
+        assert sa._normalize("memory://run/x.csv") == "memory://run/x.csv"
+
+    def test_memory_does_not_touch_local_filesystem(self, sa, tmp_path, monkeypatch, sample_df):
+        monkeypatch.chdir(tmp_path)
+        sa.write_df(sample_df, "memory://run/x.csv")
+        sa.write_text("t", "memory://run/x.txt")
+        sa.write_bytes(b"b", "memory://run/x.bin")
+        assert list(tmp_path.iterdir()) == []
+
+    # =========================================================
+    # read_df / write_df
+    # MCDC (_serialize_df / _deserialize_df):
+    #   条件A: file_format (CSV/PARQUET/JSON/JSONL/その他)
+    # =========================================================
+
+    @pytest.mark.parametrize("fmt", ["csv", "parquet", "json", "jsonl"])
+    def test_a_supported_formats_round_trip(self, sa, sample_df, fmt):
+        """A=各対応フォーマット: メモリ上で往復"""
+        path = f"memory://run/data.{fmt}"
+        sa.write_df(sample_df, path)
+        pd.testing.assert_frame_equal(sa.read_df(path), sample_df)
+
+    def test_memory_json_and_jsonl_wire_formats(self, sa, sample_df):
+        sa.write_df(sample_df, "memory://run/d.json")
+        sa.write_df(sample_df, "memory://run/d.jsonl")
+        assert sa.read_text("memory://run/d.json").lstrip().startswith("[")
+        jsonl_lines = sa.read_text("memory://run/d.jsonl").strip().splitlines()
+        assert len(jsonl_lines) == len(sample_df)
+
+    def test_memory_csv_written_without_index(self, sa, sample_df):
+        sa.write_df(sample_df, "memory://run/d.csv")
+        assert sa.read_text("memory://run/d.csv").splitlines()[0] == "col1,col2"
+
+    def test_memory_options_passed(self, sa, sample_df):
+        sa.write_df(sample_df, "memory://run/d.csv", write_options={"sep": ";"})
+        assert sa.read_text("memory://run/d.csv").splitlines()[0] == "col1;col2"
+        result = sa.read_df("memory://run/d.csv", read_options={"sep": ";", "nrows": 1})
+        assert len(result) == 1
+
+    def test_memory_ignores_spark_option(self, sa, sample_df):
+        """memory:// は spark が指定されても pandas で処理する"""
+        spark = MagicMock()
+        sa.write_df(sample_df, "memory://run/d.csv", write_options={"spark": spark})
+        result = sa.read_df("memory://run/d.csv", read_options={"spark": spark})
+        pd.testing.assert_frame_equal(result, sample_df)
+        assert spark.mock_calls == []
+
+    def test_a_other_write_unsupported_format_raises(self, sa, sample_df):
+        """A=その他 (EXCEL): 書き込みは ValueError、何も保存しない"""
+        with pytest.raises(ValueError, match="Writing DataFrame to memory format 'excel' is not supported"):
+            sa.write_df(sample_df, "memory://run/d.xlsx")
+        assert sa.exists("memory://run/d.xlsx") is False
+
+    def test_a_other_read_unsupported_format_raises(self, sa):
+        """A=その他 (EXCEL): 読み込みは ValueError"""
+        sa.write_bytes(b"dummy", "memory://run/d.xlsx")
+        with pytest.raises(ValueError, match="Reading DataFrame from memory format 'excel' is not supported"):
+            sa.read_df("memory://run/d.xlsx")
+
+    def test_read_df_missing_raises(self, sa):
+        with pytest.raises(FileNotFoundError):
+            sa.read_df("memory://run/missing.csv")
+
+    # =========================================================
+    # text / bytes
+    # =========================================================
+
+    def test_text_round_trip(self, sa):
+        sa.write_text("日本語", "memory://run/t.txt")
+        assert sa.read_text("memory://run/t.txt") == "日本語"
+
+    def test_bytes_round_trip(self, sa):
+        sa.write_bytes(b"\x00\x01", "memory://run/b.bin")
+        assert sa.read_bytes("memory://run/b.bin") == b"\x00\x01"
+
+    @pytest.mark.parametrize("method", ["read_text", "read_bytes"])
+    def test_read_missing_raises(self, sa, method):
+        with pytest.raises(FileNotFoundError):
+            getattr(sa, method)("memory://run/missing")
+
+    # =========================================================
+    # ファイル操作
+    # =========================================================
+
+    def test_exists_get_size_delete(self, sa):
+        path = "memory://run/f.bin"
+        assert sa.exists(path) is False
+        sa.write_bytes(b"12345", path)
+        assert sa.exists(path) is True
+        assert sa.get_size(path) == 5
+        sa.delete(path)
+        assert sa.exists(path) is False
+
+    def test_list_files(self, sa):
+        sa.write_bytes(b"x", "memory://run/a.csv")
+        sa.write_bytes(b"x", "memory://run/sub/b.csv")
+        sa.write_bytes(b"x", "memory://other/c.csv")
+        assert sorted(sa.list_files("memory://run")) == ["memory://run/a.csv", "memory://run/sub/b.csv"]
+
+    def test_mkdir_and_is_dir(self, sa):
+        sa.mkdir("memory://run/dir")
+        assert sa.is_dir("memory://run/dir") is False
+        assert sa.list_files("memory://run") == []
+
+    def test_rename(self, sa):
+        sa.write_bytes(b"x", "memory://run/old.bin")
+        sa.rename("memory://run/old.bin", "memory://run/new.bin")
+        assert sa.exists("memory://run/old.bin") is False
+        assert sa.read_bytes("memory://run/new.bin") == b"x"
+
+    def test_stat(self, sa):
+        sa.write_bytes(b"abc", "memory://run/f.bin")
+        result = sa.stat("memory://run/f.bin")
+        assert result["size"] == 3
+        assert result["storage_class"] == "MEMORY"
+
+    def test_copy_file_converts_format(self, sa, sample_df):
+        sa.write_df(sample_df, "memory://run/src.csv")
+        sa.copy_file("memory://run/src.csv", "memory://run/dst.parquet")
+        pd.testing.assert_frame_equal(sa.read_df("memory://run/dst.parquet"), sample_df)
+
+    def test_copy_file_raw_and_move_file(self, sa):
+        sa.write_bytes(b"payload", "memory://run/a.bin")
+        sa.copy_file_raw("memory://run/a.bin", "memory://run/b.bin")
+        assert sa.read_bytes("memory://run/b.bin") == b"payload"
+        sa.move_file("memory://run/b.bin", "memory://run/c.bin")
+        assert sa.exists("memory://run/b.bin") is False
+        assert sa.read_bytes("memory://run/c.bin") == b"payload"
+
+    def test_memory_to_local_and_back(self, sa, tmp_path, sample_df):
+        local = str(tmp_path / "out.csv")
+        sa.write_df(sample_df, "memory://run/src.csv")
+        sa.copy_file("memory://run/src.csv", local)
+        sa.copy_file(local, "memory://run/back.csv")
+        pd.testing.assert_frame_equal(sa.read_df("memory://run/back.csv"), sample_df)
+
+    # =========================================================
+    # clear_memory
+    # MCDC:
+    #   条件B: prefix が指定されているか
+    # =========================================================
+
+    def test_b_false_clear_all(self, sa):
+        sa.write_bytes(b"x", "memory://run1/a")
+        sa.write_bytes(b"x", "memory://run2/b")
+        sa.clear_memory()
+        assert sa.exists("memory://run1/a") is False
+        assert sa.exists("memory://run2/b") is False
+
+    def test_b_true_clear_prefix(self, sa):
+        sa.write_bytes(b"x", "memory://run1/a")
+        sa.write_bytes(b"x", "memory://run2/b")
+        sa.clear_memory("memory://run1/")
+        assert sa.exists("memory://run1/a") is False
+        assert sa.exists("memory://run2/b") is True
+
+    def test_adapters_do_not_share_memory(self):
+        a, b = StorageAdapter(), StorageAdapter()
+        a.write_bytes(b"x", "memory://run/f")
+        assert b.exists("memory://run/f") is False
 
 
 if __name__ == "__main__":

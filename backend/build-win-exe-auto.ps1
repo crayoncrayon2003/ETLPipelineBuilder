@@ -6,7 +6,7 @@ Set-Location $BASE_DIR
 
 # --- setting ---
 $REQ_FILE = Join-Path $BASE_DIR "requirements.txt"
-$ENTRY_POINT = "./scripts/api/main.py"
+$ENTRY_POINT = "./scripts/etlbuilder/api/main.py"
 $EXE_NAME = "ETLPipelineBuilderBackend"
 
 # --- Unnecessary packages ---

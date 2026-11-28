@@ -2,7 +2,7 @@ import inspect
 import pytest
 import pluggy
 from typing import Dict, Any
-from core.plugin_manager.hooks import EtlHookSpecs, hookspec
+from etlbuilder.core.plugin_manager.hooks import EtlHookSpecs, hookspec
 
 hookimpl = pluggy.HookimplMarker("etl_framework")
 

@@ -1,28 +1,22 @@
 import os
-import sys
 import argparse
 import json
 from typing import Dict, Any, Optional, List
 
-scripts_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
-if scripts_path not in sys.path:
-    sys.path.append(scripts_path)
 
-project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-
-from utils.logger import AppLogger, redact_sensitive_data, setup_logger
+from etlbuilder.utils.logger import AppLogger, redact_sensitive_data, setup_logger
 
 applogger = AppLogger(inputdataname="MainModule")
 applogger.init_logger("INFO")
 logger = setup_logger(__name__)
 
-from core.data_container.container import DataContainer
-from core.pipeline.step_executor import StepExecutor
-from core.pipeline.result import ensure_successful_result
-from core.infrastructure.storage_adapter import storage_adapter
-from core.infrastructure.storage_path_utils import normalize_path, is_remote_path
+from etlbuilder.core.data_container.container import DataContainer
+from etlbuilder.core.pipeline.step_executor import StepExecutor
+from etlbuilder.core.pipeline.result import ensure_successful_result
+from etlbuilder.core.infrastructure.storage_adapter import storage_adapter
+from etlbuilder.core.infrastructure.storage_path_utils import normalize_path, is_remote_path
 
-from api.schemas.pipeline import PipelineDefinition, PipelineNode, PipelineEdge
+from etlbuilder.api.schemas.pipeline import PipelineDefinition, PipelineNode, PipelineEdge
 
 
 _node_results_cache: Dict[str, Any] = {}
@@ -118,13 +112,15 @@ def run_pipeline_from_file(config_file_path: str, fail_stop: bool = True):
     if not sink_node_ids:
         raise ValueError("No sink node found. Pipeline may have a circular dependency.")
 
+    # Relative paths in the parameters are resolved against the current working directory
+    # (run from backend/ in the documented setup).
     try:
         for node_id in sink_node_ids:
             _submit_node_task_batch(
                 node_id,
                 nodes_map,
                 pipeline_def.edges,
-                project_root,
+                os.getcwd(),
                 fail_stop,
             )
     except Exception as e:

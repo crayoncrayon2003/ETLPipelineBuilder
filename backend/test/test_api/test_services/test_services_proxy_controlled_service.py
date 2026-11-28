@@ -4,8 +4,8 @@ import json
 import pytest
 import pandas as pd
 from unittest.mock import patch, MagicMock
-from core.data_container.container import DataContainer, DataContainerStatus
-from api.services.proxy_controlled_service import process_controlled_request, get_suffix_from_headers
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.api.services.proxy_controlled_service import process_controlled_request, get_suffix_from_headers
 
 
 # ======================================================================
@@ -53,7 +53,7 @@ class TestGetSuffixFromHeaders:
 # ======================================================================
 class TestProcessControlledRequest:
 
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_single_step_request(self, mock_execute_step):
         """単一ステップが正常に実行される"""
         mock_container = _make_ok_container(metadata={"step": "1"})
@@ -70,7 +70,7 @@ class TestProcessControlledRequest:
         assert called_step["plugin"] == "csv_plugin"
         assert called_step["name"].startswith("controlled_step_0_csv_plugin")
 
-        # input_path の強制注入は廃止済み。params は空のまま渡される。
+        # フレームワークは input_path を注入しないため、params は空のまま渡される。
         step_params = called_step["params"]
         assert "input_path" not in step_params
 
@@ -78,7 +78,7 @@ class TestProcessControlledRequest:
         assert result["final_metadata"] == {"step": "1"}
         assert result["primary_file"] == "/mock/path/file.csv"
 
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_multiple_steps_request(self, mock_execute_step):
         """複数ステップで最終コンテナの結果が返る"""
         container1 = _make_ok_container(metadata={"step": "1"}, file_path="/mock/path/file1.csv")
@@ -114,7 +114,7 @@ class TestProcessControlledRequest:
     # ------------------------------------------------------------------
     # result.status == ERROR のとき RuntimeError
     # ------------------------------------------------------------------
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_step_returns_error_status_raises_runtime_error(self, mock_execute_step):
         """execute_step が ERROR ステータスを返したとき RuntimeError"""
         error_container = MagicMock(spec=DataContainer)
@@ -132,7 +132,7 @@ class TestProcessControlledRequest:
     # ------------------------------------------------------------------
     # 中間 result.file_paths が空でも DataContainer.data で後続へ渡せる
     # ------------------------------------------------------------------
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_data_only_intermediate_container_is_passed_to_next_step(
         self, mock_execute_step
     ):
@@ -157,7 +157,7 @@ class TestProcessControlledRequest:
         assert second_inputs["input_data"] is data_only_container
         assert result["primary_file"] == "/mock/final.csv"
 
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_final_result_still_requires_file_path(self, mock_execute_step):
         """既存レスポンスIFのprimary_fileを維持するため最終結果にはパスが必要"""
         final_container = DataContainer(status=DataContainerStatus.SUCCESS)
@@ -176,7 +176,7 @@ class TestProcessControlledRequest:
     # ------------------------------------------------------------------
     # execute_step が None を返したとき RuntimeError
     # ------------------------------------------------------------------
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_step_returns_none_raises_runtime_error(self, mock_execute_step):
         """execute_step が None を返したとき RuntimeError"""
         mock_execute_step.return_value = None
@@ -191,7 +191,7 @@ class TestProcessControlledRequest:
     # ------------------------------------------------------------------
     # try/finally で一時ファイルが必ず削除される
     # ------------------------------------------------------------------
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_temp_file_deleted_on_success(self, mock_execute_step):
         """正常終了後に一時ファイルが削除される"""
         mock_execute_step.return_value = _make_ok_container()
@@ -204,7 +204,7 @@ class TestProcessControlledRequest:
             created_paths.append(path)
             return fd, path
 
-        with patch("api.services.proxy_controlled_service.tempfile.mkstemp",
+        with patch("etlbuilder.api.services.proxy_controlled_service.tempfile.mkstemp",
                    side_effect=capturing_mkstemp):
             process_controlled_request(
                 body_bytes=b"data",
@@ -215,7 +215,7 @@ class TestProcessControlledRequest:
         assert len(created_paths) == 1
         assert not os.path.exists(created_paths[0]), "一時ファイルが削除されていない"
 
-    @patch("api.services.proxy_controlled_service.StepExecutor.execute_step")
+    @patch("etlbuilder.api.services.proxy_controlled_service.StepExecutor.execute_step")
     def test_temp_file_deleted_on_exception(self, mock_execute_step):
         """例外発生時も一時ファイルが削除される"""
         mock_execute_step.side_effect = RuntimeError("unexpected error")
@@ -228,7 +228,7 @@ class TestProcessControlledRequest:
             created_paths.append(path)
             return fd, path
 
-        with patch("api.services.proxy_controlled_service.tempfile.mkstemp",
+        with patch("etlbuilder.api.services.proxy_controlled_service.tempfile.mkstemp",
                    side_effect=capturing_mkstemp):
             with pytest.raises(RuntimeError, match="unexpected error"):
                 process_controlled_request(

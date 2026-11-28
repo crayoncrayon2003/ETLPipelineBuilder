@@ -1,0 +1,4 @@
+# Shell scripts run under bash on Linux / WSL, where CRLF line endings break them
+# ("set: -: invalid option", "$'\r': command not found"). Keep them LF regardless of
+# the platform they are checked out or edited on.
+*.sh text eol=lf

@@ -4,6 +4,7 @@
 /backend/build/
 /backend/data/
 /backend/dist/
+/backend/*.spec
 /backend/env/
 /backend/scripts/data/
 /backend/scripts/etl_framework_backend.egg-info/
@@ -17,3 +18,4 @@
 /frontend/dist/
 /frontend/dist_electron/
 .coverage
+.pytest_cache/

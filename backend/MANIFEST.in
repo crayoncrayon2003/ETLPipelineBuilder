@@ -1,0 +1,3 @@
+# setup.py reads requirements.txt to build install_requires, so the file has to be in
+# the sdist. `python -m build` builds the wheel from the sdist and fails without it.
+include requirements.txt

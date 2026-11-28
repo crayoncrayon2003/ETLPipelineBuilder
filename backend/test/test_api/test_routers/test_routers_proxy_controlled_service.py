@@ -4,7 +4,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from api.routers import proxy_controlled_service
+from etlbuilder.api.routers import proxy_controlled_service
 
 class TestProxyControlledService:
     """Test class for the Controlled Service"""
@@ -20,7 +20,7 @@ class TestProxyControlledService:
     def sample_request_body(self):
         return {"key": "value", "data": "test"}
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_success(self, mock_process, client, sample_request_body):
         """Basic success case"""
         mock_result = {"status": "success", "data": "processed"}
@@ -41,7 +41,7 @@ class TestProxyControlledService:
         assert payload == {"steps": [], "storage": {}}
         assert isinstance(headers, dict)
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_with_steps_and_storage_dir(self, mock_process, client, sample_request_body):
         """When steps_json and storage_dir are specified"""
         mock_result = {"status": "success"}
@@ -67,7 +67,7 @@ class TestProxyControlledService:
             assert payload["steps"] == steps
             assert payload["storage"]["dir"] == storage_dir
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_empty_body(self, mock_process, client):
         """Empty request body"""
         mock_process.return_value = {"status": "success"}
@@ -92,7 +92,7 @@ class TestProxyControlledService:
         assert response.status_code == 400
         assert "Invalid steps_json" in response.json()["detail"]
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_exception_handling(self, mock_process, client, sample_request_body):
         """Handling exceptions"""
         mock_process.side_effect = Exception("Processing error")
@@ -102,7 +102,7 @@ class TestProxyControlledService:
         assert response.status_code == 500
         assert "Processing error" in response.json()["detail"]
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_large_body(self, mock_process, client):
         """Large request body"""
         large_body = {"data": "x" * 10000}
@@ -119,7 +119,7 @@ class TestProxyControlledService:
 
             assert isinstance(body_bytes, bytes)
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_headers_passed(self, mock_process, client, sample_request_body):
         """Test that headers are passed correctly"""
         mock_process.return_value = {"status": "success"}
@@ -138,7 +138,7 @@ class TestProxyControlledService:
 
             assert "x-test-header" in {k.lower() for k in headers.keys()}
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_without_optional_params(self, mock_process, client, sample_request_body):
         """Without optional parameters"""
         mock_process.return_value = {"status": "success"}
@@ -153,7 +153,7 @@ class TestProxyControlledService:
             assert payload["steps"] == []
             assert payload["storage"] == {}
 
-    @patch("api.routers.proxy_controlled_service.process_controlled_request")
+    @patch("etlbuilder.api.routers.proxy_controlled_service.process_controlled_request")
     def test_controlled_service_with_special_characters_in_steps(self, mock_process, client, sample_request_body):
         """When steps contain special characters"""
         steps = [{"name": "ステップ①"}, {"name": "step@2"}]

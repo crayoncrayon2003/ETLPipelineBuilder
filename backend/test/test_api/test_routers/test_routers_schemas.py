@@ -2,8 +2,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from api.routers import schemas
-from api.schemas.pipeline import PipelineDefinition
+from etlbuilder.api.routers import schemas
+from etlbuilder.api.schemas.pipeline import PipelineDefinition
 
 class TestSchemasRouter:
     """Test class for the Schemas Router"""

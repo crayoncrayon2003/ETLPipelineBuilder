@@ -1,6 +1,6 @@
 import os
 import pytest
-from core.infrastructure.env_detector import is_running_on_aws
+from etlbuilder.core.infrastructure.env_detector import is_running_on_aws
 
 
 class TestIsRunningOnAws:

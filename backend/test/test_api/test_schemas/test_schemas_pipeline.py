@@ -1,6 +1,6 @@
 import pytest
 from pydantic import ValidationError
-from api.schemas.pipeline import PipelineNode, PipelineEdge, PipelineDefinition
+from etlbuilder.api.schemas.pipeline import PipelineNode, PipelineEdge, PipelineDefinition
 
 
 class TestPipelineNode:

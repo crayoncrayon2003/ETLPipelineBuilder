@@ -1,19 +1,13 @@
-import sys
 import os
 
-script_dir = os.path.dirname(os.path.abspath(__file__))
-scripts_path = os.path.join(script_dir, "scripts")
-if scripts_path not in sys.path:
-    sys.path.append(scripts_path)
-
-from utils.logger import AppLogger, setup_logger
+from etlbuilder.utils.logger import AppLogger, setup_logger
 
 applogger = AppLogger(inputdataname="MainModule")
 applogger.init_logger("INFO")
 logger = setup_logger(__name__)
 
-from core.data_container.container import DataContainer, DataContainerStatus
-from core.pipeline.step_executor import StepExecutor
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.core.pipeline.step_executor import StepExecutor
 
 def ensure_dir_exists(path):
     if not os.path.exists(path):
@@ -97,6 +91,7 @@ def main():
         logger.error("\n--- An error occurred during pipeline execution ---")
         import traceback
         traceback.print_exc()
+        raise Exception("An error occurred during pipeline execution.")
 
 
 if __name__ == "__main__":

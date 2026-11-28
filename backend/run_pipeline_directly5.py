@@ -1,20 +1,14 @@
-import sys
 import os
 
-script_dir = os.path.dirname(os.path.abspath(__file__))
-scripts_path = os.path.join(script_dir, "scripts")
-if scripts_path not in sys.path:
-    sys.path.append(scripts_path)
-
-from utils.logger import AppLogger, setup_logger
+from etlbuilder.utils.logger import AppLogger, setup_logger
 
 applogger = AppLogger(inputdataname="MainModule")
 applogger.init_logger("INFO")
 logger = setup_logger(__name__)
 
-from core.data_container.container import DataContainer, DataContainerStatus
-from core.pipeline.step_executor import StepExecutor
-from core.infrastructure.storage_path_utils import is_memory_path
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.core.pipeline.step_executor import StepExecutor
+from etlbuilder.core.infrastructure.storage_path_utils import is_memory_path
 
 
 def ensure_dir_exists(path):
@@ -103,10 +97,11 @@ def main():
         logger.error("\n--- An error occurred during pipeline execution ---")
         import traceback
         traceback.print_exc()
+        raise Exception("An error occurred during pipeline execution.")
 
     finally:
         # パイプライン完了後にメモリを解放する
-        from core.infrastructure.storage_adapter import storage_adapter
+        from etlbuilder.core.infrastructure.storage_adapter import storage_adapter
         storage_adapter.clear_memory(prefix="memory://run_pipeline_directly5/")
         logger.info("Memory store cleared.")
 

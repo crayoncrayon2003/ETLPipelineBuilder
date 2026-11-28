@@ -1,6 +1,6 @@
 import pytest
 from pydantic import ValidationError
-from api.schemas.plugin import PluginInfo, PluginType
+from etlbuilder.api.schemas.plugin import PluginInfo, PluginType
 
 
 class TestPluginType:

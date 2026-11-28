@@ -5,9 +5,9 @@ import base64
 import pytest
 from unittest.mock import patch, Mock, MagicMock, mock_open, call
 from botocore.exceptions import ClientError
-from core.infrastructure.env_detector import is_running_on_aws as _is_running_on_aws
+from etlbuilder.core.infrastructure.env_detector import is_running_on_aws as _is_running_on_aws
 
-from core.infrastructure.secret_resolver import (
+from etlbuilder.core.infrastructure.secret_resolver import (
     SecretResolverError,
     SecretReadError,
     SecretWriteError,
@@ -732,17 +732,9 @@ class TestEncryptWithKms:
 # ======================================================================
 # get_secret_resolver (ファクトリ)
 #
-# 【patch不可の理由】
-# core/infrastructure/__init__.py で
-#   from .secret_resolver import secret_resolver
-# がエクスポートされているため、
-#   "core.infrastructure.secret_resolver" はモジュールではなくインスタンスを指す。
-# @patch / patch.object(_sr_module, ...) いずれも AttributeError になる。
-#
-# 【解決策】
-# mock に頼らず環境変数を直接操作する。
-# is_running_on_aws() は環境変数のみで判定するため確実に制御できる。
-# @lru_cache のリセットは autouse fixture で行う。
+# is_running_on_aws() は環境変数だけで判定するため、mock を使わずに
+# 環境変数を直接設定して実行環境を切り替える。
+# is_running_on_aws() の @lru_cache は autouse fixture でリセットする。
 # ======================================================================
 class TestGetSecretResolver:
 
@@ -797,6 +789,116 @@ class TestIntegration:
 
         assert result == "test_value_new"
         os.environ.pop("WRITE_READ_KEY", None)
+
+
+# ======================================================================
+# DotEnvSecretResolver.write の異常系
+# ======================================================================
+class TestDotEnvSecretResolverWriteErrors:
+
+    @pytest.fixture
+    def r(self):
+        r = _make_dotenv_resolver()
+        r.dotenv_path = "/fake/.env"
+        return r
+
+    def test_empty_dotenv_path_raises(self, r):
+        """dotenv_path が空 → SecretWriteError（__init__ は常にパスを設定するため、空にして確かめる）"""
+        r.dotenv_path = ""
+        with pytest.raises(SecretWriteError, match="No .env file path could be determined"):
+            r.write("env://KEY", "value")
+
+    def test_lock_ioerror_raises(self, r):
+        with patch("os.path.exists", return_value=False), \
+             patch("portalocker.Lock", side_effect=IOError("permission denied")):
+            with pytest.raises(SecretWriteError, match="Failed to write to .env file: permission denied"):
+                r.write("env://KEY", "value")
+
+    def test_lock_other_exception_raises(self, r):
+        """IOError 以外の例外 (ロック取得のタイムアウトなど) も SecretWriteError にする"""
+        with patch("os.path.exists", return_value=False), \
+             patch("portalocker.Lock", side_effect=RuntimeError("lock timeout")):
+            with pytest.raises(SecretWriteError, match="Failed to write .env secret: lock timeout"):
+                r.write("env://KEY", "value")
+
+    def test_failed_write_does_not_update_environ(self, r):
+        with patch("os.path.exists", return_value=False), \
+             patch("portalocker.Lock", side_effect=IOError("x")), \
+             patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("NOT_WRITTEN_KEY", None)
+            with pytest.raises(SecretWriteError):
+                r.write("env://NOT_WRITTEN_KEY", "value")
+            assert "NOT_WRITTEN_KEY" not in os.environ
+
+
+# ======================================================================
+# AWSSecretResolver._verify_secretsmanager_write
+# MCDC:
+#   条件V1: 読み直しで ClientError が出るか
+#   条件V2: 読み直した値が期待値と一致するか
+#   条件V3: 最終試行か (最終試行でなければ待ってから再試行)
+# ======================================================================
+class TestVerifySecretsManagerWrite:
+
+    @pytest.fixture
+    def r(self):
+        r = _make_aws_resolver()
+        r.secretsmanager_client = MagicMock()
+        return r
+
+    @pytest.fixture
+    def sleep(self):
+        with patch("etlbuilder.core.infrastructure.secret_resolver.time.sleep") as s:
+            yield s
+
+    def test_v2_true_first_attempt(self, r, sleep):
+        r.secretsmanager_client.get_secret_value.return_value = {"SecretString": "v"}
+        r._verify_secretsmanager_write("name", "v")
+        assert r.secretsmanager_client.get_secret_value.call_count == 1
+        sleep.assert_not_called()
+
+    def test_v1_true_then_v2_true_retries(self, r, sleep):
+        """V1=True (読めない) → 待って再試行 → V2=True"""
+        r.secretsmanager_client.get_secret_value.side_effect = [
+            _client_error("ResourceNotFoundException"),
+            {"SecretString": "old"},
+            {"SecretString": "v"},
+        ]
+        r._verify_secretsmanager_write("name", "v")
+        assert r.secretsmanager_client.get_secret_value.call_count == 3
+        assert sleep.call_count == 2
+        sleep.assert_called_with(r._SECRET_VERIFY_DELAY_SECONDS)
+
+    def test_v2_never_true_raises_after_max_attempts(self, r, sleep):
+        """V2 が最後まで False → 最大回数で SecretWriteError。最終試行の後は待たない"""
+        r.secretsmanager_client.get_secret_value.return_value = {"SecretString": "stale"}
+        with pytest.raises(SecretWriteError, match="could not be verified as readable"):
+            r._verify_secretsmanager_write("name", "v")
+        assert r.secretsmanager_client.get_secret_value.call_count == r._SECRET_VERIFY_MAX_ATTEMPTS
+        assert sleep.call_count == r._SECRET_VERIFY_MAX_ATTEMPTS - 1
+
+    def test_v1_always_true_raises(self, r, sleep):
+        r.secretsmanager_client.get_secret_value.side_effect = _client_error("AccessDenied")
+        with pytest.raises(SecretWriteError, match="after 10 attempts"):
+            r._verify_secretsmanager_write("name", "v")
+
+    def test_other_exception_propagates(self, r, sleep):
+        """ClientError 以外の例外は再試行せずにそのまま送出する"""
+        r.secretsmanager_client.get_secret_value.side_effect = ValueError("unexpected")
+        with pytest.raises(ValueError):
+            r._verify_secretsmanager_write("name", "v")
+        sleep.assert_not_called()
+
+    def test_write_propagates_verify_failure_unwrapped(self, r, sleep):
+        """put_secret_value 後の検証失敗は、別のメッセージに包まずそのまま SecretWriteError を送出する"""
+        r.secretsmanager_client.get_secret_value.return_value = {"SecretString": "old"}
+        r.secretsmanager_client.exceptions.ResourceNotFoundException = type(
+            "ResourceNotFoundException", (ClientError,), {}
+        )
+        with pytest.raises(SecretWriteError, match="could not be verified") as exc_info:
+            r._write_to_secretsmanager("aws_secretsmanager://name", "new")
+        assert "Failed to write secret" not in str(exc_info.value)
+        r.secretsmanager_client.put_secret_value.assert_called_once_with(SecretId="name", SecretString="new")
 
 
 if __name__ == "__main__":

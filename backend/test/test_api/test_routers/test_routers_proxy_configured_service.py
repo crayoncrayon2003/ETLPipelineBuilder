@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch, AsyncMock
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from fastapi import FastAPI
-from api.routers.proxy_configured_service import router
+from etlbuilder.api.routers.proxy_configured_service import router
 
 
 class TestProxyConfiguredRouter:
@@ -22,7 +22,7 @@ class TestProxyConfiguredRouter:
         """Fixture providing a sample request body"""
         return {"key": "value", "data": "test"}
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_success(
         self,
         mock_process,
@@ -45,7 +45,7 @@ class TestProxyConfiguredRouter:
         assert response.json() == mock_result
         mock_process.assert_called_once()
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_with_project_root(
         self,
         mock_process,
@@ -71,7 +71,7 @@ class TestProxyConfiguredRouter:
         call_args = mock_process.call_args
         assert call_args[1]['project_root'] == "/custom/path"
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_config_path_construction(
         self,
         mock_process,
@@ -99,7 +99,7 @@ class TestProxyConfiguredRouter:
         assert "my_service.json" in config_path
         assert "config" in config_path
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_headers_passed(
         self,
         mock_process,
@@ -130,7 +130,7 @@ class TestProxyConfiguredRouter:
 
         assert "x-custom-header" in headers or "X-Custom-Header" in headers
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_exception_handling(
         self,
         mock_process,
@@ -152,7 +152,7 @@ class TestProxyConfiguredRouter:
         assert response.status_code == 500
         assert error_message in response.json()["detail"]
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_empty_body(
         self,
         mock_process,
@@ -176,7 +176,7 @@ class TestProxyConfiguredRouter:
         body_bytes = call_args.kwargs.get("body_bytes")
         assert isinstance(body_bytes, bytes)
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_large_body(
         self,
         mock_process,
@@ -196,7 +196,7 @@ class TestProxyConfiguredRouter:
         # Assert
         assert response.status_code == 200
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_special_characters_in_config_name(
         self,
         mock_process,
@@ -220,7 +220,7 @@ class TestProxyConfiguredRouter:
         config_path = call_args.kwargs.get("config_path")
         assert "config-with-dashes_and_underscores.json" in config_path
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_unicode_config_name(
         self,
         mock_process,
@@ -240,7 +240,7 @@ class TestProxyConfiguredRouter:
         # Assert
         assert response.status_code == 200
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_json_response(
         self,
         mock_process,
@@ -273,7 +273,7 @@ class TestProxyConfiguredRouter:
         assert response.status_code == 200
         assert response.json() == complex_result
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_content_type_json(
         self,
         mock_process,
@@ -294,7 +294,7 @@ class TestProxyConfiguredRouter:
         # Assert
         assert response.status_code == 200
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_without_project_root(
         self,
         mock_process,
@@ -319,7 +319,7 @@ class TestProxyConfiguredRouter:
         project_root = call_args[1].get('project_root')
         assert project_root is None
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_file_not_found_exception(
         self,
         mock_process,
@@ -340,7 +340,7 @@ class TestProxyConfiguredRouter:
         assert response.status_code == 500
         assert "Config file not found" in response.json()["detail"]
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_configured_service_named_json_decode_error(
         self,
         mock_process,
@@ -372,7 +372,7 @@ class TestProxyConfiguredRouterPathHandling:
         app.include_router(router)
         return TestClient(app)
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     @patch('os.path.abspath')
     @patch('os.path.dirname')
     def test_config_path_normalization(
@@ -397,7 +397,7 @@ class TestProxyConfiguredRouterPathHandling:
         # Assert
         assert response.status_code == 200
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_config_name_with_slashes_rejected(
         self,
         mock_process,
@@ -429,7 +429,7 @@ class TestProxyConfiguredRouterIntegration:
         app.include_router(router)
         return TestClient(app)
 
-    @patch('api.routers.proxy_configured_service.process_configured_request')
+    @patch('etlbuilder.api.routers.proxy_configured_service.process_configured_request')
     def test_full_request_cycle(
         self,
         mock_process,

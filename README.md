@@ -34,6 +34,10 @@ source env/bin/activate
 (env) pip install -e .
 ```
 
+Spark (used by the `with_spark` plugin):
+* `install_requirements.py` installs PySpark 3.5.4, which bundles Spark 3.5. A Java runtime (8, 11 or 17) is required.
+* If `SPARK_HOME` is set, it must point to a Spark 3.5.x installation. When it points to another version such as Spark 4, `with_spark` fails with `Constructor org.apache.spark.sql.SparkSession(...) does not exist`. Either point it to Spark 3.5.x or unset it to use the Spark bundled with PySpark.
+
 ## 2.2. Run
 ### 2.2.1. Case1
 Run Dummy Server
@@ -83,15 +87,17 @@ pip install --upgrade pip setuptools wheel
 python install_requirements.py
 pip install -e .
 ```
+For the Spark requirements, see the note in 2.1.
 
 ### 3.1.2. Run API Server for FrontEnd App
 Start API Server of BuckEnd App
+Relative paths in pipeline parameters are resolved from the directory the server is started in (`backend/` in these steps), so `../test/data/...` points to `ETLPipelineBuilder/test/data/...`.
 ```
-PYTHONPATH=scripts python scripts/api/main.py
+python scripts/etlbuilder/api/main.py
 ```
 or
 ```
-PYTHONPATH=scripts uvicorn api.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn etlbuilder.api.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 check swagger
@@ -140,17 +146,17 @@ Selecting a plugin will display the plugin parameters on the right side.
 
 #### Node1 : from_http
 * Source URL        : http://localhost:8080/device_data.csv
-* Output File Path  : ../../test/data/Step1/device_data.csv
+* Output File Path  : ../test/data/Step1/device_data.csv
 
 #### Node2 : with_duckdb
-* Source File Path : ../../test/data/Step1/device_data.csv
-* Output File Path : ../../test/data/Step3/run_pipeline_gui.parquet
-* SQL    File Path : ../../test/data/Step2/step2_with_duckdb.sql
+* Source File Path : ../test/data/Step1/device_data.csv
+* Output File Path : ../test/data/Step3/run_pipeline_gui.parquet
+* SQL    File Path : ../test/data/Step2/step2_with_duckdb.sql
 
 #### Node3 : with_jinja2
-* Source File Path : ../../test/data/Step3/run_pipeline_gui.parquet
-* Output File Path : ../../test/data/Step5/run_pipeline_gui.json
-* j2     File Path : ../../test/data/Step4/step4.j2
+* Source File Path : ../test/data/Step3/run_pipeline_gui.parquet
+* Output File Path : ../test/data/Step5/run_pipeline_gui.json
+* j2     File Path : ../test/data/Step4/step4.j2
 
 #### 3.3.2.2. Run Test
 Testing the pipeline with the "Run Test".
@@ -167,7 +173,7 @@ The BuckEnd App works without the FrontEnd App.
 ```
 (env) python run_pipeline_with_parameter_file1.py ../test/pipelines/pipeline1.json
 
-(env) python run_pipeline_with_parameter_file2.py ../test/pipelines/pipeline2.json
+(env) python run_pipeline_with_parameter_file1.py ../test/pipelines/pipeline2.json
 ```
 
 ### 3.3.4. clean up
@@ -208,7 +214,7 @@ You want to verify that the from_http_with_basic_auth configuration with authent
 You want to securely set credentials stored in AWS Secret Management services (Secrets Manager, Parameter Store, KMS) when running on AWS environments (e.g., AWS Lambda, AWS Glue).
 
 
-The Backend App provides a robust mechanism to handle these scenarios using backend/scripts/core/infrastructure/secret_resolver.py. This resolver automatically determines the execution environment (local or AWS) and fetches secrets from the appropriate source based on explicit prefixes in your configuration.
+The Backend App provides a robust mechanism to handle these scenarios using backend/scripts/etlbuilder/core/infrastructure/secret_resolver.py. This resolver automatically determines the execution environment (local or AWS) and fetches secrets from the appropriate source based on explicit prefixes in your configuration.
 
 ### How to Configure Credentials:
 Define your authentication credentials. For example:
@@ -286,8 +292,8 @@ Configure the following in AWS. ex.Glue
 Sample code for Glue Python Shell
 
 ```
-from core.pipeline.step_executor import StepExecutor
-from core.data_container.container import DataContainer
+from etlbuilder.core.pipeline.step_executor import StepExecutor
+from etlbuilder.core.data_container.container import DataContainer
 
 step_executor = StepExecutor()
 
@@ -343,7 +349,7 @@ Configure the following in AWS. ex.Glue
 Job parameters
 * --config_file                  : s3://<bucket_name>/config/config.json
 
-Write code in the Glue Python Shell. Refer to ETLPipelineBuilder/backend/run_pipeline_with_parameter_file.py.
+Write code in the Glue Python Shell. Refer to ETLPipelineBuilder/backend/run_pipeline_with_parameter_file1.py.
 
 sample of config.json
 ```
@@ -400,7 +406,7 @@ Runs as a persistent server that dynamically constructs a pipeline based on clie
 
 start server
 ```
-PYTHONPATH=scripts python scripts/api/main.py
+python scripts/etlbuilder/api/main.py
 ```
 
 example of a client request
@@ -413,7 +419,7 @@ server configuration file is located in backend/scripts/config.
 
 start server
 ```
-PYTHONPATH=scripts python scripts/api/main.py
+python scripts/etlbuilder/api/main.py
 ```
 
 example of a client request

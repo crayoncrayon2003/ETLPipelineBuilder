@@ -4,7 +4,7 @@ import threading
 import time
 import pytest
 from unittest.mock import Mock, patch, MagicMock, call
-from core.infrastructure.spark_session_factory import SparkSessionFactory
+from etlbuilder.core.infrastructure.spark_session_factory import SparkSessionFactory
 
 
 class TestSparkSessionFactory:
@@ -55,10 +55,10 @@ class TestSparkSessionFactory:
     #   条件B: ロック内 _spark_session is not None  (double-checked locking)
     #   条件C: is_running_on_aws()
     #   条件D: PYSPARK_PYTHON が既に設定されているか  (setdefault)
-    #   ※ JAVA_HOME は spark_session_factory.py が設定しないため条件Eは削除
+    #   ※ JAVA_HOME は設定しない (PATH の java を使う) ため、JAVA_HOME の条件はない
     # =========================================================
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_spark_session_returns_cached_session(self, mock_is_aws):
         """条件A=True: キャッシュ済みセッションをそのまま返す
         is_running_on_aws() を呼ばず初期化処理に入らないことを確認"""
@@ -70,7 +70,7 @@ class TestSparkSessionFactory:
         assert result is mock_spark
         mock_is_aws.assert_not_called()
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_spark_session_on_aws(self, mock_is_aws, mock_awsglue_module):
         """条件A=False, C=True: AWS環境でのGlue初期化"""
         mock_is_aws.return_value = True
@@ -90,7 +90,7 @@ class TestSparkSessionFactory:
         mock_spark_ctx.getOrCreate.assert_called_once()
         mock_awsglue_module.GlueContext.assert_called_once_with(mock_sc)
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_get_spark_session_on_local(
@@ -110,7 +110,7 @@ class TestSparkSessionFactory:
         mock_builder.config.assert_called_once_with(conf=mock_conf)
         mock_builder.getOrCreate.assert_called_once()
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_spark_session_singleton_on_aws(self, mock_is_aws, mock_awsglue_module):
         """条件A: 複数回呼んでも同一インスタンスを返す (シングルトン)"""
         mock_is_aws.return_value = True
@@ -127,7 +127,7 @@ class TestSparkSessionFactory:
         assert r1 is r2
         mock_awsglue_module.GlueContext.assert_called_once()  # 初期化は1回のみ
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_get_spark_session_singleton_on_local(
@@ -179,7 +179,7 @@ class TestSparkSessionFactory:
         mock_awsglue.context = mock_context_module
 
         with patch(
-            "core.infrastructure.spark_session_factory.is_running_on_aws",
+            "etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws",
             return_value=True,
         ), patch.dict("sys.modules", {
             "awsglue": mock_awsglue,
@@ -213,10 +213,10 @@ class TestSparkSessionFactory:
     # 環境変数の setdefault 動作確認
     # MCDC:
     #   条件D: PYSPARK_PYTHON が既に設定されているか (setdefault)
-    #   ※ JAVA_HOME は spark_session_factory.py が設定しないため条件Eは削除
+    #   ※ JAVA_HOME は設定しない (PATH の java を使う) ため、JAVA_HOME の条件はない
     # =========================================================
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_env_vars_set_when_not_present(
@@ -236,7 +236,7 @@ class TestSparkSessionFactory:
         # JAVA_HOME は spark_session_factory.py が設定しない (PATH の java を使う)
         assert os.environ.get("JAVA_HOME") is None
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_existing_pyspark_python_is_not_overwritten(
@@ -256,7 +256,7 @@ class TestSparkSessionFactory:
         assert os.environ["PYSPARK_PYTHON"] == "C:/Python39/python.exe"
         assert os.environ["PYSPARK_DRIVER_PYTHON"] == "C:/Python39/python.exe"
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_java_home_is_never_set_by_factory(
@@ -277,7 +277,7 @@ class TestSparkSessionFactory:
     # Spark設定値の確認
     # =========================================================
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_spark_configuration_values(
@@ -305,7 +305,7 @@ class TestSparkSessionFactory:
     #   条件G: _spark_session is not None
     # =========================================================
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_stop_spark_session_on_aws_is_noop(self, mock_is_aws):
         """条件F=True: AWS上では完全にno-op
         _spark_session が変更されず stop() も呼ばれない"""
@@ -321,7 +321,7 @@ class TestSparkSessionFactory:
         assert SparkSessionFactory._spark_session is mock_spark    # 変化なし
         assert SparkSessionFactory._glue_context is mock_glue_ctx  # 変化なし
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_stop_spark_session_on_local(self, mock_is_aws):
         """条件F=False, G=True: ローカルで stop() + _spark_session を None化"""
         mock_is_aws.return_value = False
@@ -333,7 +333,7 @@ class TestSparkSessionFactory:
         mock_spark.stop.assert_called_once()
         assert SparkSessionFactory._spark_session is None
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_stop_spark_session_also_resets_glue_context(self, mock_is_aws):
         """条件F=False, G=True: _glue_context もリセットされる
         MCDC: stop後の _glue_context=None が独立して影響する"""
@@ -348,7 +348,7 @@ class TestSparkSessionFactory:
         assert SparkSessionFactory._spark_session is None
         assert SparkSessionFactory._glue_context is None
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_stop_spark_session_when_no_session(self, mock_is_aws):
         """条件F=False, G=False: セッションなし → 例外が発生しない"""
         mock_is_aws.return_value = False
@@ -365,7 +365,7 @@ class TestSparkSessionFactory:
     #   条件I: _glue_context is None
     # =========================================================
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_glue_context_on_local_raises_runtime_error(self, mock_is_aws):
         """条件H=False: ローカル環境では RuntimeError を raise"""
         mock_is_aws.return_value = False
@@ -373,7 +373,7 @@ class TestSparkSessionFactory:
         with pytest.raises(RuntimeError, match="GlueContext is only available on AWS Glue"):
             SparkSessionFactory.get_glue_context()
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_glue_context_on_aws_initializes_via_get_spark_session(
         self, mock_is_aws, mock_awsglue_module
     ):
@@ -391,7 +391,7 @@ class TestSparkSessionFactory:
         assert result is mock_glue_ctx
         assert SparkSessionFactory._glue_context is mock_glue_ctx
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_glue_context_returns_cached_context(self, mock_is_aws, mock_awsglue_module):
         """条件H=True, I=False: キャッシュ済み _glue_context をそのまま返す
         MCDC: I=False の独立した影響 (get_spark_session() を呼ばない)"""
@@ -404,7 +404,7 @@ class TestSparkSessionFactory:
         assert result is mock_glue_ctx
         mock_awsglue_module.GlueContext.assert_not_called()  # 再初期化しない
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     def test_get_glue_context_after_stop_reinitializes(self, mock_is_aws, mock_awsglue_module):
         """stop_spark_session() 後に get_glue_context() で再初期化できる
         条件H=True, I=True (stopによって _glue_context が None に戻った状態)"""
@@ -433,7 +433,7 @@ class TestSparkSessionFactory:
     # スレッドセーフの追加確認
     # =========================================================
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_concurrent_calls_return_same_session(
@@ -461,7 +461,7 @@ class TestSparkSessionFactory:
         assert all(r is mock_spark for r in results)
         mock_builder.getOrCreate.assert_called_once()  # 初期化は必ず1回
 
-    @patch("core.infrastructure.spark_session_factory.is_running_on_aws")
+    @patch("etlbuilder.core.infrastructure.spark_session_factory.is_running_on_aws")
     @patch("pyspark.sql.SparkSession")
     @patch("pyspark.SparkConf")
     def test_stop_then_reinitialize(

@@ -1,4 +1,9 @@
+#!/usr/bin/env bash
 set -e
+
+# Run from the directory that contains this script so that ./scripts/..., build/ and dist/
+# resolve under backend/ wherever the script is started from.
+cd "$(dirname "$0")"
 
 # Clean up before build
 rm -rf build dist
@@ -17,12 +22,10 @@ pyinstaller \
   --collect-all pydantic \
   --collect-all pydantic_core \
   --collect-all anyio \
-  --collect-all python_multipart \
   --collect-all multipart \
   --collect-all prefect \
   --collect-all pluggy \
   --collect-all griffe \
-  --collect-all pyyaml \
   --collect-all yaml \
   --collect-all pandas \
   --collect-all numpy \
@@ -31,16 +34,12 @@ pyinstaller \
   --collect-all requests \
   --collect-all aiohttp \
   --collect-all httpx \
-  --collect-all PyJWT \
-  --collect-all jwt \
   --collect-all paramiko \
   --collect-all cryptography \
   --collect-all bcrypt \
-  --collect-all pynacl \
+  --collect-all nacl \
   --collect-all sqlalchemy \
   --collect-all psycopg2 \
-  --collect-all psycopg2_binary \
-  --collect-all psycopg2-binary \
   --collect-all charset_normalizer \
   --collect-all idna \
   --collect-all certifi \
@@ -53,11 +52,8 @@ pyinstaller \
   --collect-all referencing \
   --collect-all jsonschema_specifications \
   --collect-all rpds \
-  --collect-all gtfs_realtime_bindings \
   --collect-all portalocker \
   --collect-all dotenv \
-  --collect-all python_dotenv \
-  --collect-all python-dotenv \
   --collect-all boto3 \
   --collect-all botocore \
   --collect-all s3transfer \
@@ -65,7 +61,6 @@ pyinstaller \
   --collect-all s3fs \
   --collect-all fsspec \
   --collect-all aiobotocore \
-  --collect-all tenacity \
   --collect-all watchfiles \
   --collect-all httptools \
   --collect-all websockets \
@@ -77,7 +72,6 @@ pyinstaller \
   --collect-all apprise \
   --collect-all dateparser \
   --collect-all tzlocal \
-  --collect-all python_dateutil \
   --collect-all dateutil \
   --collect-all croniter \
   --collect-all alembic \
@@ -125,29 +119,24 @@ pyinstaller \
   --copy-metadata pyproj \
   --copy-metadata jsonschema \
   --copy-metadata python-dotenv \
-  --copy-metadata tenacity \
   --hidden-import multipart \
   --hidden-import dotenv \
-  --hidden-import jwt \
   --hidden-import asyncpg \
   --hidden-import aiosqlite \
   --hidden-import watchfiles \
   --hidden-import httptools \
   --hidden-import websockets \
-  --hidden-import python_multipart \
   --hidden-import uvicorn.logging \
   --hidden-import uvicorn.protocols \
   --hidden-import uvicorn.protocols.http \
   --hidden-import uvicorn.loops \
   --hidden-import prefect.engine \
   --hidden-import prefect.flow_runs \
-  --hidden-import prefect.task_runs \
   --hidden-import prefect.runtime \
   --hidden-import prefect.utilities \
   --hidden-import prefect.deployments \
   --hidden-import sqlalchemy.dialects.sqlite \
   --hidden-import sqlalchemy.dialects.sqlite.aiosqlite \
-  --hidden-import aiosqlite \
   --hidden-import sqlite3 \
   --hidden-import _sqlite3 \
   --hidden-import jinja2 \
@@ -166,10 +155,8 @@ pyinstaller \
   --hidden-import jinja2.filters \
   --hidden-import jinja2.tests \
   --hidden-import jinja2_humanize_extension \
-  --collect-submodules api \
-  --collect-submodules core \
-  --collect-submodules scripts \
-  ./scripts/api/main.py
+  --collect-submodules etlbuilder \
+  ./scripts/etlbuilder/api/main.py
 
 echo ""
 echo "Build completed!"

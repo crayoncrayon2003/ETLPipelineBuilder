@@ -1,0 +1,18 @@
+# Coverage measurement settings for the backend test suite.
+#
+# Plugins under scripts/etlbuilder/plugins/ are excluded so that the coverage figure reflects
+# the framework itself (api, core, utils).
+[run]
+omit =
+    */scripts/etlbuilder/plugins/*
+
+# Code that never runs under tests is excluded from measurement.
+# exclude_also keeps coverage's default exclusion ("pragma: no cover") in effect.
+#   - Abstract methods: their bodies are never executed; subclasses provide the implementation.
+#     Matching the decorator excludes the whole decorated method.
+#   - Script entry points: the "if __name__ == '__main__':" block runs only when the
+#     module is started directly, never when it is imported by tests.
+[report]
+exclude_also =
+    @(abc\.)?abstractmethod
+    if __name__ == .__main__.:

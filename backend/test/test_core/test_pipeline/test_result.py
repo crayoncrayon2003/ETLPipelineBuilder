@@ -1,7 +1,7 @@
 import pytest
 
-from core.data_container.container import DataContainer, DataContainerStatus
-from core.pipeline.result import ensure_successful_result
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.core.pipeline.result import ensure_successful_result
 
 
 def test_pending_result_is_rejected():

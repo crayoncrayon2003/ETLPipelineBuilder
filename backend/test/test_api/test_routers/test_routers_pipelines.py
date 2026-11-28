@@ -4,12 +4,12 @@ import pytest
 from unittest.mock import Mock, patch, MagicMock, mock_open
 from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
-from api.routers.pipelines import (
+from etlbuilder.api.routers.pipelines import (
     router,
     _save_pipeline_definition,
     PIPELINE_DEFINITIONS_DIR
 )
-from api.schemas.pipeline import PipelineDefinition
+from etlbuilder.api.schemas.pipeline import PipelineDefinition
 
 
 class TestPipelineDefinitionSave:
@@ -174,7 +174,7 @@ class TestPipelineRouter:
             "edges": []
         }
 
-    @patch('api.routers.pipelines.run_pipeline_from_definition')
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
     def test_run_pipeline_success(
         self,
         mock_run_pipeline,
@@ -191,7 +191,7 @@ class TestPipelineRouter:
         assert data["message"] == "Immediate pipeline execution started."
         assert data["pipeline_name"] == "test_pipeline"
 
-    @patch('api.routers.pipelines.run_pipeline_from_definition')
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
     def test_run_pipeline_adds_background_task(
         self,
         mock_run_pipeline,
@@ -229,7 +229,7 @@ class TestPipelineRouter:
         }
 
         # Act
-        with patch('api.routers.pipelines.run_pipeline_from_definition'):
+        with patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition'):
             response = client.post("/pipelines/run", json=payload)
 
         # Assert
@@ -258,7 +258,7 @@ class TestPipelineRouter:
         # Assert
         assert response.status_code == 422
 
-    @patch('api.routers.pipelines.run_pipeline_from_definition')
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
     def test_run_pipeline_with_complex_params(
         self,
         mock_run_pipeline,
@@ -293,7 +293,7 @@ class TestPipelineRouter:
         # Assert
         assert response.status_code == 202
 
-    @patch('api.routers.pipelines.run_pipeline_from_definition')
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
     def test_run_pipeline_with_multiple_nodes(
         self,
         mock_run_pipeline,
@@ -359,13 +359,13 @@ class TestPipelineRouter:
         }
 
         # Act
-        with patch('api.routers.pipelines.run_pipeline_from_definition'):
+        with patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition'):
             response = client.post("/pipelines/run", json=payload)
 
         # Assert
         assert response.status_code == 202
 
-    @patch('api.routers.pipelines.run_pipeline_from_definition')
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
     def test_run_pipeline_with_empty_params(
         self,
         mock_run_pipeline,
@@ -428,7 +428,7 @@ class TestPipelineRouterEdgeCases:
         }
 
         # Act
-        with patch('api.routers.pipelines.run_pipeline_from_definition'):
+        with patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition'):
             response = client.post("/pipelines/run", json=payload)
 
         # Assert
@@ -452,13 +452,13 @@ class TestPipelineRouterEdgeCases:
         }
 
         # Act
-        with patch('api.routers.pipelines.run_pipeline_from_definition'):
+        with patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition'):
             response = client.post("/pipelines/run", json=payload)
 
         # Assert
         assert response.status_code == 202
 
-    @patch('api.routers.pipelines.run_pipeline_from_definition')
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
     def test_run_pipeline_response_format(
         self,
         mock_run_pipeline,
@@ -499,6 +499,78 @@ class TestPipelineDefinitionsDirectory:
         # Assert
         assert "data" in PIPELINE_DEFINITIONS_DIR
         assert "pipeline_definitions" in PIPELINE_DEFINITIONS_DIR
+
+
+class TestPipelineRouterSchedulingFailure:
+
+    @pytest.fixture
+    def client(self):
+        from fastapi import FastAPI
+        app = FastAPI()
+        app.include_router(router)
+        return TestClient(app)
+
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
+    def test_add_task_failure_returns_400(self, mock_run_pipeline, client):
+        """バックグラウンド実行の登録に失敗した場合は 400 を返し、パイプラインは実行しない"""
+        payload = {
+            "name": "test_pipeline",
+            "nodes": [{"id": "node1", "plugin": "test_plugin", "params": {}}],
+            "edges": [],
+        }
+        with patch.object(BackgroundTasks, "add_task", side_effect=RuntimeError("queue full")):
+            response = client.post("/pipelines/run", json=payload)
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Failed to start pipeline run: queue full"
+        mock_run_pipeline.assert_not_called()
+
+
+class TestPipelineRouterRelativePathBase:
+    """
+    パラメータの相対パスの基準は、サーバーのカレントディレクトリ。
+    パイプライン定義の保存先 (PIPELINE_DEFINITIONS_DIR) とは別に決まる。
+    """
+
+    @pytest.fixture
+    def client(self):
+        from fastapi import FastAPI
+        app = FastAPI()
+        app.include_router(router)
+        return TestClient(app)
+
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
+    def test_current_directory_passed_as_base(self, mock_run_pipeline, client, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        payload = {
+            "name": "relative_paths",
+            "nodes": [{"id": "node1", "plugin": "p", "params": {"output_path": "out/x.csv"}}],
+            "edges": [],
+        }
+        response = client.post("/pipelines/run", json=payload)
+
+        assert response.status_code == 202
+        pipeline_def, base_dir = mock_run_pipeline.call_args.args
+        assert pipeline_def.name == "relative_paths"
+        assert base_dir == str(tmp_path)
+
+    @patch('etlbuilder.api.routers.pipelines.run_pipeline_from_definition')
+    def test_base_follows_current_directory_per_request(self, mock_run_pipeline, client, tmp_path, monkeypatch):
+        """基準は起動時ではなく、リクエストを受けたときのカレントディレクトリで決まる"""
+        payload = {"name": "p", "nodes": [{"id": "n1", "plugin": "p", "params": {}}], "edges": []}
+        first, second = tmp_path / "a", tmp_path / "b"
+        first.mkdir(); second.mkdir()
+
+        monkeypatch.chdir(first)
+        client.post("/pipelines/run", json=payload)
+        monkeypatch.chdir(second)
+        client.post("/pipelines/run", json=payload)
+
+        assert [c.args[1] for c in mock_run_pipeline.call_args_list] == [str(first), str(second)]
+
+    def test_definitions_dir_is_under_backend_scripts(self):
+        backend_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        assert PIPELINE_DEFINITIONS_DIR == os.path.join(backend_dir, "scripts", "data", "pipeline_definitions")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ cd "$BASE_DIR"
 
 # --- setting ---
 REQ_FILE="$BASE_DIR/requirements.txt"
-ENTRY_POINT="./scripts/api/main.py"
+ENTRY_POINT="./scripts/etlbuilder/api/main.py"
 EXE_NAME="ETLPipelineBuilderBackend"
 
 # --- Unnecessary packages ---

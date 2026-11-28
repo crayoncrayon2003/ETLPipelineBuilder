@@ -1,7 +1,7 @@
 # ETLPipelineBuilder プロジェクト状態サマリー
 
 作成日: 2026-03-05  
-最終更新日: 2026-07-27
+最終更新日: 2026-11-28
 目的: セッションがクリアされたときに、新しいセッションのClaudeがプロジェクトの最新状態を正確に把握できるようにする。
 
 ---
@@ -9,7 +9,7 @@
 ## 0. フレームワークの対象範囲
 
 この文書で「フレームワーク」と呼ぶ範囲は `backend/scripts/` 配下。ただし、
-`backend/scripts/plugins/` はフレームワーク利用者が実装するサンプルプラグインのため、
+`backend/scripts/etlbuilder/plugins/` はフレームワーク利用者が実装するサンプルプラグインのため、
 プラグイン固有の処理はフレームワークのバグ修正対象外とする。
 
 `backend/` 直下の `run_pipeline_*.py` や `call_*_service.py` は、ライブラリやAPIの
@@ -103,68 +103,76 @@ GUIはAPI実行IFを利用するクライアントであり、独立したフレ
 ```
 ETLPipelineBuilder/
 ├── backend/
-│   ├── scripts/                            # PYTHONPATH=scripts で実行
-│   │   ├── api/
-│   │   │   ├── routers/
-│   │   │   │   ├── pipelines.py            # POST /api/v1/pipelines/run
-│   │   │   │   ├── plugins.py              # GET  /api/v1/plugins/
-│   │   │   │   ├── proxy_configured_service.py   # ルーター
-│   │   │   │   └── proxy_controlled_service.py   # ルーター
-│   │   │   ├── schemas/
-│   │   │   │   ├── pipeline.py             # PipelineNode / PipelineEdge / PipelineDefinition
-│   │   │   │   └── plugin.py
-│   │   │   └── services/
-│   │   │       ├── pipeline_service.py          # Prefect DAG実行
-│   │   │       ├── proxy_configured_service.py  # JSON設定ファイルベース実行
-│   │   │       └── proxy_controlled_service.py  # 動的ステップ実行
-│   │   ├── core/
-│   │   │   ├── __init__.py                 # is_memory_path 等をexport
-│   │   │   ├── data_container/
-│   │   │   │   ├── container.py            # DataContainer / DataContainerStatus
-│   │   │   │   └── formats.py              # SupportedFormats
-│   │   │   ├── infrastructure/
+│   ├── scripts/                            # pip install -e . で読み込む（setup.py の package_dir）
+│   │   ├── etlbuilder/                     # 最上位パッケージ（import は etlbuilder.xxx）
+│   │   │   ├── __init__.py                 # __version__
+│   │   │   ├── api/
+│   │   │   │   ├── main.py                 # FastAPI エントリポイント
+│   │   │   │   ├── config/
+│   │   │   │   │   └── configured_pipeline.json  # proxy_configured_service 用のパイプライン定義
+│   │   │   │   ├── routers/
+│   │   │   │   │   ├── pipelines.py        # POST /api/v1/pipelines/run
+│   │   │   │   │   ├── plugins.py          # GET  /api/v1/plugins/
+│   │   │   │   │   ├── schemas.py          # GET  /api/v1/schemas/pipeline-definition
+│   │   │   │   │   ├── proxy_configured_service.py   # ルーター
+│   │   │   │   │   └── proxy_controlled_service.py   # ルーター
+│   │   │   │   ├── schemas/
+│   │   │   │   │   ├── pipeline.py         # PipelineNode / PipelineEdge / PipelineDefinition
+│   │   │   │   │   └── plugin.py
+│   │   │   │   └── services/
+│   │   │   │       ├── pipeline_service.py          # Prefect DAG実行
+│   │   │   │       ├── proxy_configured_service.py  # JSON設定ファイルベース実行
+│   │   │   │       └── proxy_controlled_service.py  # 動的ステップ実行
+│   │   │   ├── core/
+│   │   │   │   ├── __init__.py             # is_memory_path 等をexport
+│   │   │   │   ├── data_container/
+│   │   │   │   │   ├── container.py        # DataContainer / DataContainerStatus
+│   │   │   │   │   └── formats.py          # SupportedFormats
+│   │   │   │   ├── infrastructure/
+│   │   │   │   │   ├── __init__.py
+│   │   │   │   │   ├── storage_adapter.py  # ルーティングのみ担当
+│   │   │   │   │   ├── storage_path_utils.py   # パス正規化ユーティリティ
+│   │   │   │   │   ├── storage_backends/
+│   │   │   │   │   │   ├── base_backend.py # BaseStorageBackend（抽象クラス）
+│   │   │   │   │   │   ├── local_backend.py
+│   │   │   │   │   │   ├── s3_backend.py
+│   │   │   │   │   │   └── memory_backend.py
+│   │   │   │   │   ├── env_detector.py
+│   │   │   │   │   ├── secret.py
+│   │   │   │   │   ├── secret_resolver.py
+│   │   │   │   │   └── spark_session_factory.py
+│   │   │   │   ├── pipeline/
+│   │   │   │   │   ├── result.py           # ensure_successful_result
+│   │   │   │   │   ├── step_executor.py
+│   │   │   │   │   └── validation.py       # validate_pipeline_graph
+│   │   │   │   └── plugin_manager/
+│   │   │   │       ├── base_plugin.py
+│   │   │   │       ├── hooks.py
+│   │   │   │       └── manager.py
+│   │   │   ├── plugins/
 │   │   │   │   ├── __init__.py
-│   │   │   │   ├── storage_adapter.py      # ルーティングのみ担当
-│   │   │   │   ├── storage_path_utils.py   # パス正規化ユーティリティ
-│   │   │   │   ├── storage_backends/
-│   │   │   │   │   ├── base.py             # BaseStorageBackend（抽象クラス）
-│   │   │   │   │   ├── local_backend.py
-│   │   │   │   │   ├── s3_backend.py
-│   │   │   │   │   └── memory_backend.py
-│   │   │   │   ├── env_detector.py
-│   │   │   │   ├── secret.py
-│   │   │   │   ├── secret_resolver.py
-│   │   │   │   └── spark_session_factory.py
-│   │   │   ├── pipeline/
-│   │   │   │   └── step_executor.py
-│   │   │   └── plugin_manager/
-│   │   │       ├── base_plugin.py
-│   │   │       ├── hooks.py
-│   │   │       └── manager.py
-│   │   ├── plugins/
-│   │   │   ├── __init__.py
-│   │   │   ├── extractors/    # from_http, from_ftp, from_scp,
-│   │   │   │                  # from_http_with_basic_auth, receive_http
-│   │   │   ├── cleansing/     # duplicate_remover, encoding_converter,
-│   │   │   │                  # format_detector, null_handler, archive_extractor
-│   │   │   ├── transformers/  # with_duckdb, with_jinja2, with_spark
-│   │   │   ├── validators/    # data_quality, json_schema, ngsi_validator, business_rules
-│   │   │   └── loaders/       # to_http, to_ftp, to_scp, s3_delete
-│   │   ├── utils/
-│   │   │   ├── __init__.py
-│   │   │   └── logger.py      # AppLogger / setup_logger
-│   │   └── main.py            # FastAPI エントリポイント
+│   │   │   │   ├── extractors/    # from_http, from_ftp, from_scp,
+│   │   │   │   │                  # from_http_with_basic_auth, receive_http
+│   │   │   │   ├── cleansing/     # duplicate_remover, encoding_converter,
+│   │   │   │   │                  # format_detector, null_handler, archive_extractor
+│   │   │   │   ├── transformers/  # with_duckdb, with_jinja2, with_spark, s3_delete,
+│   │   │   │   │                  # with_test（テスト用。__init__.py には書かない）
+│   │   │   │   ├── validators/    # data_quality, json_schema, ngsi_validator, business_rules
+│   │   │   │   └── loaders/       # to_http, to_ftp, to_scp
+│   │   │   └── utils/
+│   │   │       ├── __init__.py
+│   │   │       └── logger.py      # AppLogger / setup_logger
+│   │   └── data/
+│   │       └── pipeline_definitions/   # REST API が保存するパイプライン定義
 │   │
 │   ├── run_pipeline_directly1.py     # ローカルファイルを使う直接実行サンプル
 │   ├── run_pipeline_directly2.py
 │   ├── run_pipeline_directly3.py
 │   ├── run_pipeline_directly4.py
 │   ├── run_pipeline_directly5.py     # memory:// を使う直接実行サンプル
-│   ├── run_pipeline_with_parameter_file1.py
-│   ├── run_pipeline_with_parameter_file2.py
+│   ├── run_pipeline_with_parameter_file1.py   # パイプライン定義JSONを読んで実行（Glue のジョブスクリプトの見本）
 │   ├── call_configured_service.py    # configured_pipeline.json 経由のサンプル
-│   ├── call_controlled_service.py    # 動的ステップのサンプル
-│   └── configured_pipeline.json      # パイプライン定義JSONサンプル
+│   └── call_controlled_service.py    # 動的ステップのサンプル
 │
 └── test/
     └── data/
@@ -176,7 +184,8 @@ ETLPipelineBuilder/
 ```
 
 **重要:** `test/` は `backend/` の外（`ETLPipelineBuilder/test/`）にある。  
-フロントエンドやAPIからのパス指定は `../../test/data/...` が正しい。
+パラメータの相対パスは、プロセスのカレントディレクトリ（手順どおり `backend/` で起動した場合は `backend/`）を基準に解釈する。
+REST API・proxy 系・`run_pipeline_with_parameter_file*.py` のどれも同じで、`test/data` は `../test/data/...` と書く。
 
 ### フロントエンド
 
@@ -281,11 +290,12 @@ incoming_edges = [e for e in edges if e.target_node_id == node_id]
 if len(incoming_edges) > 1:
     raise ValueError(f"Node '{node_id}' has {len(incoming_edges)} incoming edges ...")
 
-# パス正規化（../を正しく解決する）
-return os.path.normpath(os.path.join(project_root, normalized_str))
+# パス正規化（normalize_path で結合したあと、ローカルパスは normpath で ../ を解決する）
+normalized_path = normalize_path(normalized_str, project_root)
+return os.path.normpath(normalized_path)
 
-# project_root = backend/ ディレクトリ
-# pipelines.py の __file__ から3階層上で計算
+# project_root = リクエストを受けた時点のカレントディレクトリ（pipelines.py の os.getcwd()）
+# 手順どおり backend/ で起動すれば backend/
 ```
 
 パイプライン定義の共通バリデーションは
@@ -422,7 +432,7 @@ storage_adapter.clear_memory(prefix="memory://pipeline_run_1/")
 **注意:** `os.path.dirname("memory://...")` はファイルシステムのパスとして誤解釈されるため、`ensure_dir_exists` 等に渡す前に `is_memory_path()` でガードする。
 
 ```python
-from core.infrastructure.storage_path_utils import is_memory_path
+from etlbuilder.core.infrastructure.storage_path_utils import is_memory_path
 
 def ensure_dir_exists(path):
     if is_memory_path(path):
@@ -434,7 +444,7 @@ def ensure_dir_exists(path):
 
 | スキーム | 正規化 |
 |---|---|
-| `""` / `file://` | `project_root` 基準で解決後 `os.path.normpath` |
+| `""` / `file://` | 相対パスは `project_root` に結合（`../` は畳まない）。絶対パスはそのまま |
 | `s3://` | そのまま |
 | `http://` / `https://` | そのまま |
 | `memory://` | そのまま |
@@ -465,6 +475,8 @@ JSONとJSONLは異なる形式として扱う。`.json` はJSON配列、`.jsonl`
 | transformers | `with_duckdb` | DuckDB でSQL変換 |
 | transformers | `with_jinja2` | Jinja2テンプレートで変換 |
 | transformers | `with_spark` | Apache Sparkで変換 |
+| transformers | `s3_delete` | S3オブジェクト削除 |
+| transformers | `secret_manager_read_then_write` | テスト用（`with_test.py`。`__init__.py` には書かない） |
 | validators | `data_quality` | データ品質チェック |
 | validators | `json_schema` | JSONスキーマ検証 |
 | validators | `ngsi_validator` | NGSI形式検証 |
@@ -472,7 +484,6 @@ JSONとJSONLは異なる形式として扱う。`.json` はJSON配列、`.jsonl`
 | loaders | `to_http` | HTTP POSTでデータ送信 |
 | loaders | `to_ftp` | FTPでアップロード |
 | loaders | `to_scp` | SCPで送信 |
-| loaders | `s3_delete` | S3オブジェクト削除 |
 
 ---
 
@@ -632,7 +643,7 @@ renameに限定して使用する。異なるスキーム間を禁止するか�
 
 ```bash
 cd /home/user/HOME/sample/ETLPipelineBuilder/backend
-PYTHONPATH=scripts python scripts/api/main.py
+python scripts/etlbuilder/api/main.py
 ```
 
 ### フロントエンド起動
@@ -646,15 +657,14 @@ npm start
 ### テスト実行
 
 ```bash
-cd /home/user/HOME/sample/ETLPipelineBuilder/backend
-PYTHONPATH=.:scripts env/bin/pytest -q \
-  test/test_core \
-  test/test_api/test_services \
-  test/test_api/test_schemas \
-  test/test_utils
-# 723 passed（2026-07-27時点）
+cd /home/user/HOME/sample/ETLPipelineBuilder/backend/test
+python run_all_tests.py
+# 1033 passed、カバレッジ 99%（2026-11-28時点）
 ```
 
-上記はフレームワークのコア、サービス、スキーマ、ユーティリティのテスト結果。
-APIルーターのTestClient統合テストは、現在のローカル環境でTestClient自体が停止する
-問題があるため、この件数には含めていない。
+`run_all_tests.py` はカバレッジ付きで全テストを実行し、HTML レポートを `backend/test/coverage_html/`
+に出力する。`scripts/etlbuilder/plugins/` はカバレッジの計測対象外（`backend/test/.coveragerc`）。
+カバレッジなしで実行する場合は、`backend` で `pytest test` を実行する。
+どちらも `pip install -e .` 済みの仮想環境で実行する（`PYTHONPATH` の設定は不要）。
+
+2026-11-28 時点では、APIルーターの TestClient 統合テストも含めて全件が通る。

@@ -2,7 +2,7 @@ import pytest
 import pandas as pd
 from pathlib import Path
 from unittest.mock import patch
-from core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
 
 
 class TestDataContainer:
@@ -97,6 +97,34 @@ class TestDataContainer:
 
         lazy_load.assert_called_once_with()
         pd.testing.assert_frame_equal(result, expected)
+
+    def test_lazy_load_reads_first_file_path(self, tmp_path):
+        """file_paths[0] を storage_adapter で読み込み、結果をキャッシュする"""
+        first = tmp_path / "first.csv"
+        pd.DataFrame({"value": [1, 2]}).to_csv(first, index=False)
+        second = tmp_path / "second.csv"
+        pd.DataFrame({"value": [9]}).to_csv(second, index=False)
+
+        dc = DataContainer()
+        dc.add_file_path(first)
+        dc.add_file_path(second)
+
+        pd.testing.assert_frame_equal(dc.data, pd.DataFrame({"value": [1, 2]}))
+        first.unlink()
+        # 2 回目はファイルを読み直さない
+        pd.testing.assert_frame_equal(dc.data, pd.DataFrame({"value": [1, 2]}))
+
+    def test_lazy_load_failure_returns_none(self, tmp_path):
+        """読み込みに失敗した場合 (存在しない、表形式でない) は None"""
+        dc = DataContainer()
+        dc.add_file_path(tmp_path / "missing.csv")
+        assert dc.data is None
+
+        dc2 = DataContainer()
+        binary = tmp_path / "archive.zip"
+        binary.write_bytes(b"PK\x03\x04")
+        dc2.add_file_path(binary)
+        assert dc2.data is None
 
     def test_add_file_path_does_not_replace_explicit_data(self):
         """明示設定されたdataは、パス追加後もそのまま保持される"""

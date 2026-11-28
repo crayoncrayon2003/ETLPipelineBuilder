@@ -1,7 +1,7 @@
 import os
 import pathlib
 import pytest
-from core.data_container.formats import SupportedFormats
+from etlbuilder.core.data_container.formats import SupportedFormats
 
 
 # ======================================================================

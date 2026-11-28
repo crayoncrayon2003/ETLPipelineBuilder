@@ -1,9 +1,9 @@
 import pytest
 import inspect
 from unittest.mock import patch, MagicMock
-from core.plugin_manager.manager import FrameworkManager, framework_manager
-from core.data_container.container import DataContainer, DataContainerStatus
-from core.plugin_manager.base_plugin import BasePlugin
+from etlbuilder.core.plugin_manager.manager import FrameworkManager, framework_manager
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.core.plugin_manager.base_plugin import BasePlugin
 
 
 # ======================================================================
@@ -57,7 +57,7 @@ class BadNamePlugin(BasePlugin):
 def manager():
     """実際のプラグインパッケージをモックして空の FrameworkManager を生成し、
     _plugin_class_cache に MockPlugin クラスを直接登録する"""
-    with patch("core.plugin_manager.manager.plugins") as mock_plugins:
+    with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins:
         mock_plugins.__name__ = "mock_plugins"
         mock_plugins.__path__ = []
         fm = FrameworkManager()
@@ -125,7 +125,7 @@ class TestCallPluginExecute:
 
     def test_a_true_empty_cache_raises_runtime_error(self):
         """A=True: キャッシュが空 → RuntimeError"""
-        with patch("core.plugin_manager.manager.plugins") as mock_plugins:
+        with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins:
             mock_plugins.__name__ = "mock_plugins"
             mock_plugins.__path__ = []
             fm = FrameworkManager()
@@ -190,12 +190,12 @@ class TestDiscoverPlugins:
         """D=True: 正常なプラグイン → _plugin_class_cache にクラスが登録される"""
         mock_module = MagicMock()
 
-        with patch("core.plugin_manager.manager.plugins") as mock_plugins, \
-             patch("core.plugin_manager.manager.pkgutil.walk_packages",
+        with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins, \
+             patch("etlbuilder.core.plugin_manager.manager.pkgutil.walk_packages",
                    return_value=[(None, "mock_module", False)]), \
-             patch("core.plugin_manager.manager.importlib.import_module",
+             patch("etlbuilder.core.plugin_manager.manager.importlib.import_module",
                    return_value=mock_module), \
-             patch("core.plugin_manager.manager.inspect.getmembers",
+             patch("etlbuilder.core.plugin_manager.manager.inspect.getmembers",
                    return_value=[("MockPlugin", MockPlugin)]):
             mock_plugins.__name__ = "mock_plugins"
             mock_plugins.__path__ = []
@@ -208,12 +208,12 @@ class TestDiscoverPlugins:
         """D=False: get_plugin_name() が例外 → スキップされキャッシュは空"""
         mock_module = MagicMock()
 
-        with patch("core.plugin_manager.manager.plugins") as mock_plugins, \
-             patch("core.plugin_manager.manager.pkgutil.walk_packages",
+        with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins, \
+             patch("etlbuilder.core.plugin_manager.manager.pkgutil.walk_packages",
                    return_value=[(None, "mock_module", False)]), \
-             patch("core.plugin_manager.manager.importlib.import_module",
+             patch("etlbuilder.core.plugin_manager.manager.importlib.import_module",
                    return_value=mock_module), \
-             patch("core.plugin_manager.manager.inspect.getmembers",
+             patch("etlbuilder.core.plugin_manager.manager.inspect.getmembers",
                    return_value=[("BadNamePlugin", BadNamePlugin)]):
             mock_plugins.__name__ = "mock_plugins"
             mock_plugins.__path__ = []
@@ -225,12 +225,12 @@ class TestDiscoverPlugins:
         """E=True: 同名プラグインが2つある → 警告ログが出て後のクラスで上書きされる"""
         mock_module = MagicMock()
 
-        with patch("core.plugin_manager.manager.plugins") as mock_plugins, \
-             patch("core.plugin_manager.manager.pkgutil.walk_packages",
+        with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins, \
+             patch("etlbuilder.core.plugin_manager.manager.pkgutil.walk_packages",
                    return_value=[(None, "mock_module", False)]), \
-             patch("core.plugin_manager.manager.importlib.import_module",
+             patch("etlbuilder.core.plugin_manager.manager.importlib.import_module",
                    return_value=mock_module), \
-             patch("core.plugin_manager.manager.inspect.getmembers",
+             patch("etlbuilder.core.plugin_manager.manager.inspect.getmembers",
                    return_value=[
                        ("MockPlugin", MockPlugin),
                        ("AnotherMockPlugin", AnotherMockPlugin),
@@ -253,12 +253,12 @@ class TestDiscoverPlugins:
 
         mock_module = MagicMock()
 
-        with patch("core.plugin_manager.manager.plugins") as mock_plugins, \
-             patch("core.plugin_manager.manager.pkgutil.walk_packages",
+        with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins, \
+             patch("etlbuilder.core.plugin_manager.manager.pkgutil.walk_packages",
                    return_value=[(None, "mock_module", False)]), \
-             patch("core.plugin_manager.manager.importlib.import_module",
+             patch("etlbuilder.core.plugin_manager.manager.importlib.import_module",
                    return_value=mock_module), \
-             patch("core.plugin_manager.manager.inspect.getmembers",
+             patch("etlbuilder.core.plugin_manager.manager.inspect.getmembers",
                    return_value=[
                        ("MockPlugin", MockPlugin),
                        ("AnotherPlugin", AnotherPlugin),
@@ -269,6 +269,70 @@ class TestDiscoverPlugins:
 
         assert "mock_plugin" in fm._plugin_class_cache
         assert "another_plugin" in fm._plugin_class_cache
+
+    def _discover_with(self, members=None, import_error=None):
+        """walk_packages が 1 モジュールを返す状態で FrameworkManager を作る"""
+        import_kwargs = (
+            {"side_effect": import_error} if import_error else {"return_value": MagicMock()}
+        )
+        with patch("etlbuilder.core.plugin_manager.manager.plugins") as mock_plugins, \
+             patch("etlbuilder.core.plugin_manager.manager.pkgutil.walk_packages",
+                   return_value=[(None, "mock_module", False)]), \
+             patch("etlbuilder.core.plugin_manager.manager.importlib.import_module", **import_kwargs), \
+             patch("etlbuilder.core.plugin_manager.manager.inspect.getmembers",
+                   return_value=members or []):
+            mock_plugins.__name__ = "mock_plugins"
+            mock_plugins.__path__ = []
+            return FrameworkManager()
+
+    def test_empty_plugin_name_not_registered(self):
+        """get_plugin_name() が空文字 → 登録しない"""
+        class EmptyNamePlugin(BasePlugin):
+            def get_plugin_name(self): return ""
+            def get_parameters_schema(self): return {}
+            def run(self, i, c): return c
+
+        fm = self._discover_with(members=[("EmptyNamePlugin", EmptyNamePlugin)])
+        assert fm._plugin_class_cache == {}
+
+    def test_wrong_init_signature_logged_and_skipped(self, caplog):
+        """__init__(self, params) を受け付けないクラス → TypeError をログに出してスキップ"""
+        class NoParamsPlugin(BasePlugin):
+            def __init__(self):
+                pass
+            def get_plugin_name(self): return "no_params"
+            def get_parameters_schema(self): return {}
+            def run(self, i, c): return c
+
+        import logging
+        with caplog.at_level(logging.ERROR):
+            fm = self._discover_with(
+                members=[("NoParamsPlugin", NoParamsPlugin), ("MockPlugin", MockPlugin)]
+            )
+        assert "no_params" not in fm._plugin_class_cache
+        assert fm._plugin_class_cache["mock_plugin"] is MockPlugin
+        assert "must define __init__(self, params)" in caplog.text
+
+    def test_module_import_failure_logged_and_skipped(self, caplog):
+        """モジュールの import に失敗 → ログに出して次へ進む"""
+        import logging
+        with caplog.at_level(logging.ERROR):
+            fm = self._discover_with(import_error=ImportError("missing dependency"))
+        assert fm._plugin_class_cache == {}
+        assert "Failed during discovery in module mock_module" in caplog.text
+
+    def test_non_plugin_members_ignored(self):
+        """BasePlugin 自身、BasePlugin を継承しないクラス、クラス以外は無視する"""
+        class NotAPlugin:
+            pass
+
+        fm = self._discover_with(members=[
+            ("BasePlugin", BasePlugin),
+            ("NotAPlugin", NotAPlugin),
+            ("CONSTANT", 42),
+            ("MockPlugin", MockPlugin),
+        ])
+        assert fm._plugin_class_cache == {"mock_plugin": MockPlugin}
 
 
 # ======================================================================

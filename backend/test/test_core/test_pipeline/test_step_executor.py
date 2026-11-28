@@ -1,8 +1,8 @@
 import copy
 import pytest
 from unittest.mock import Mock, patch, ANY
-from core.data_container.container import DataContainer, DataContainerStatus
-from core.pipeline.step_executor import StepExecutor
+from etlbuilder.core.data_container.container import DataContainer, DataContainerStatus
+from etlbuilder.core.pipeline.step_executor import StepExecutor
 
 
 # ======================================================================
@@ -27,7 +27,7 @@ def _called_inputs(mock_call) -> dict:
     return mock_call.call_args[1]['inputs']
 
 
-PATCH_TARGET = 'core.plugin_manager.manager.framework_manager.call_plugin_execute'
+PATCH_TARGET = 'etlbuilder.core.plugin_manager.manager.framework_manager.call_plugin_execute'
 
 
 # ======================================================================

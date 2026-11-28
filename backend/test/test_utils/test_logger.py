@@ -3,7 +3,7 @@ import io
 import sys
 import pytest
 from unittest.mock import patch, MagicMock
-from scripts.utils.logger import (
+from etlbuilder.utils.logger import (
     AppLogger,
     CustomFormatter,
     LOG_NAME2LEVEL,
@@ -69,6 +69,18 @@ class TestRedactSensitiveData:
         assert result["items"][0]["private_key"] == REDACTED_VALUE
         assert result["nested"]["output_path"] == "/tmp/output.csv"
         assert original["password"] == "plain-text-password"
+
+    def test_tuple_values_redacted_and_type_kept(self):
+        original = {"pairs": ({"token": "t"}, "plain", ({"secret": "s"},))}
+        result = redact_sensitive_data(original)
+        assert isinstance(result["pairs"], tuple)
+        assert result["pairs"][0] == {"token": REDACTED_VALUE}
+        assert result["pairs"][1] == "plain"
+        assert result["pairs"][2] == ({"secret": REDACTED_VALUE},)
+
+    @pytest.mark.parametrize("value", ["text", 1, None, 1.5])
+    def test_scalars_returned_as_is(self, value):
+        assert redact_sensitive_data(value) == value
 
 
 # ======================================================================

@@ -33,11 +33,11 @@ package "Clients / Runners" {
     class "Frontend GUI\n(Electron + React)" as Frontend
 
     package "Direct Execution" {
-        class "run_pipeline_directly.py" as DirectRunner {
+        class "run_pipeline_directly1〜5.py" as DirectRunner {
             + main()
             -- memory:// パスで中間\nファイルをメモリ管理 --
         }
-        class "run_pipeline_with_parameter_file.py" as BatchRunner {
+        class "run_pipeline_with_parameter_file1.py" as BatchRunner {
             + main(config_file)
         }
     }
@@ -58,10 +58,11 @@ package "Clients / Runners" {
 ' ###        BACKEND API SERVER             ###
 ' #############################################
 
-package "backend.api" {
+package "etlbuilder.api" {
     class "main.py\n(FastAPI + CORS)" as FastApiApp {
         + GET  /
         -- CORS: localhost:5173 のみ許可 --
+        -- バイナリ実行時は reload なし --
     }
 
     package "routers" {
@@ -77,6 +78,9 @@ package "backend.api" {
         class "proxy_controlled_service.py" as ControlledRouter {
             + POST /api/v1/proxy/controlled_service
         }
+        class "schemas.py" as SchemasRouter {
+            + GET /api/v1/schemas/pipeline-definition
+        }
     }
 
     package "services" {
@@ -84,7 +88,7 @@ package "backend.api" {
             + run_pipeline_from_definition()
             + _normalize_path()
             -- Prefect DAG を動的構築 --
-            -- project_root = backend/ --
+            -- 相対パスの基準 = カレントディレクトリ --
             -- シンクノード = source_node_ids\nに含まれないノード --
         }
         class "proxy_configured_service.py" as ConfiguredService {
@@ -128,13 +132,19 @@ package "backend.api" {
 ' ###           CORE FRAMEWORK              ###
 ' #############################################
 
-package "backend.core" {
+package "etlbuilder.core" {
 
     package "pipeline" {
         class "StepExecutor" {
             + execute_step(step_config, inputs)
             -- params / inputs を deepcopy --
             -- パス補完・変換は行わない --
+        }
+        class "validation" <<utility>> {
+            + validate_pipeline_graph()
+        }
+        class "result" <<utility>> {
+            + ensure_successful_result()
         }
     }
 
@@ -160,6 +170,7 @@ package "backend.core" {
             + errors: List[str]
             + status: DataContainerStatus
             + history: List[str]
+            + schema: Optional[Dict]
             + data: Optional[DataFrame]
         }
         enum "DataContainerStatus" {
@@ -174,9 +185,9 @@ package "backend.core" {
         class "SupportedFormats" <<Enum>> {
             CSV / PARQUET / EXCEL
             JSON / JSONL / XML
-            ZIP / TAR / BINARY
+            ZIP / TAR / TEXT / BINARY
             SHAPEFILE / GEOJSON
-            GTFS / GTFS_RT
+            GTFS / GTFS_RT / UNKNOWN
             + from_path()
             + from_string()
             -- フォーマット判定の唯一の真実の源 --
@@ -190,8 +201,10 @@ package "backend.core" {
             + read_text() / write_text()
             + read_bytes() / write_bytes()
             + exists() / delete() / rename()
-            + list_files() / stat() / mkdir()
-            + copy_file() / move_file()
+            + list_files() / stat() / mkdir() / is_dir()
+            + get_size()
+            + copy_file() / copy_file_raw() / move_file()
+            + download_remote_file() / upload_local_file()
             + clear_memory(prefix)
             -- _get_backend(path) でルーティング --
             -- _normalize(path) でパス正規化 --
@@ -202,7 +215,7 @@ package "backend.core" {
                 + read_bytes() / write_bytes()
                 + read_text() / write_text()
                 + exists() / delete() / rename()
-                + list_files() / stat()
+                + list_files() / stat() / get_size()
                 + mkdir() / is_dir()
             }
             class "LocalStorageBackend" {
@@ -237,6 +250,17 @@ package "backend.core" {
             -- ローカル: DotEnvSecretResolver --
         }
 
+        class "secret" <<utility>> {
+            + read_secret() / write_secret()
+            + read_secret_in_dict()
+            -- ${secrets.xxx} を解決 --
+        }
+
+        class "SparkSessionFactory" {
+            + get_spark_session()
+            + stop_spark_session()
+        }
+
         class "EnvDetector" <<utility>> {
             + is_running_on_aws()
             -- @lru_cache(maxsize=1) --
@@ -250,7 +274,7 @@ package "backend.core" {
 ' ###              PLUGINS                  ###
 ' #############################################
 
-package "backend.plugins" {
+package "etlbuilder.plugins" {
     abstract class "BasePlugin" <<abstract>> {
         + execute(input_data)
         + prev_execute()
@@ -277,6 +301,7 @@ package "backend.plugins" {
         class "with_duckdb"
         class "with_jinja2"
         class "with_spark"
+        class "s3_delete"
     }
     package "validators" {
         class "data_quality"
@@ -288,7 +313,6 @@ package "backend.plugins" {
         class "to_http"
         class "to_ftp"
         class "to_scp"
-        class "s3_delete"
     }
     package "cleansing" {
         class "duplicate_remover"
@@ -325,7 +349,7 @@ package "backend.plugins" {
 ' ###             UTILITIES                 ###
 ' #############################################
 
-package "backend.utils" {
+package "etlbuilder.utils" {
     class "logger" <<utility>> {
         + AppLogger
         + setup_logger(__name__)
@@ -344,6 +368,7 @@ FastApiApp ..> PipelinesRouter
 FastApiApp ..> PluginsRouter
 FastApiApp ..> ConfiguredRouter
 FastApiApp ..> ControlledRouter
+FastApiApp ..> SchemasRouter
 
 ' --- Router → Service ---
 PipelinesRouter ..> PipelineService : delegates
@@ -361,6 +386,10 @@ ConfiguredService ..> StepExecutor : ループ外で1回生成
 ControlledService ..> StepExecutor : ループ外で1回生成
 ConfiguredService ..> StorageAdapter : read configured_pipeline.json
 ConfiguredService ..> storage_path_utils : normalize_path()
+PipelineService ..> storage_path_utils : normalize_path()
+PipelineService ..> result
+ConfiguredService ..> result
+PipelineDefinition ..> validation : validate_pipeline_graph()
 
 ' --- Direct Execution ---
 DirectRunner ..> StepExecutor : 直接呼び出し
@@ -377,6 +406,8 @@ BasePlugin ..> StorageAdapter : read/write
 BasePlugin ..> DataContainer : returns
 BasePlugin ..> SupportedFormats : from_path()
 BasePlugin ..> SecretResolver : read secrets
+secret ..> SecretResolver
+with_spark ..> SparkSessionFactory
 
 ' --- Storage ---
 StorageAdapter ..> LocalStorageBackend : local / file://
